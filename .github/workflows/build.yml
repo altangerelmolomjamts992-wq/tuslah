@@ -98,6 +98,7 @@ jobs:
           make_latest: true
           body: |
             QR кодыг утасны камераар уншуулж `tuslah.apk`-г татаж суулгана.
+            `sample-mn.wav` — монгол хоолойн жишээ (сонсож үзээрэй).
             `mn-voice.*` — монгол хоолой (апп өөрөө татна; Meta MMS, CC-BY-NC 4.0).
             Шууд холбоос: https://github.com/${{ github.repository }}/releases/latest/download/tuslah.apk
           files: |
@@ -105,3 +106,4 @@ jobs:
             out/qr.png
             voice/mn-voice.onnx
             voice/mn-voice.json
+            out/sample-mn.wav
