@@ -41,6 +41,12 @@ rms = float(np.sqrt(np.mean(wf ** 2)))
 print(f"samples={len(wf)} duration={len(wf)/sr:.2f}s rms={rms:.4f} synth_time={dt:.2f}s")
 assert len(wf) / sr > 3 and rms > 0.01, "Дуу хэт богино эсвэл чимээгүй байна"
 
+# Урт нь текстийн уртаас хамаарч өөрчлөгдөж байгаа эсэх (динамик хэмжээс зөв экспортлогдсон)
+short = ids("Сайн уу")
+wf2 = sess.run(["waveform"], {"input_ids": short, "attention_mask": np.ones_like(short)})[0][0]
+print(f"short sample duration={len(wf2)/sr:.2f}s")
+assert len(wf2) < len(wf) / 3, "Богино текст урт дуу гаргаж байна — экспорт буруу"
+
 pcm = (np.clip(wf, -1, 1) * 32767).astype(np.int16)
 with wave.open(wav_out, "wb") as w:
     w.setnchannels(1)

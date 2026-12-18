@@ -69,6 +69,8 @@ for t in ["Сайн байна уу? Одоо оройн таван цаг гу�
 print("tokenizer check OK")
 
 with tempfile.TemporaryDirectory() as tmp:
-    main_export(MODEL, output=tmp, task="text-to-audio", opset=17)
+    # VITS нь санамсаргүй хэмнэлтэй тул гаралтын урт удаа бүр өөр — optimum-ийн шалгалтыг алгасаж,
+    # оронд нь tools/test_mn_voice.py-ээр шалгана
+    main_export(MODEL, output=tmp, task="text-to-audio", opset=17, do_validation=False)
     shutil.copy(Path(tmp) / "model.onnx", out / "mn-voice.onnx")
 print("exported:", (out / "mn-voice.onnx").stat().st_size // 1_000_000, "MB")
