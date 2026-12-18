@@ -19,6 +19,44 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Secrets тохируулаагүй үед ч build бүр ИЖИЛ түлхүүр ашиглахын тулд debug түлхүүрийг хадгална
+      # (тэгэхгүй бол шинэ хувилбар суулгахад хуучнаа устгах шаардлагатай болдог)
+      - name: Debug түлхүүрийг хадгалах/сэргээх
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: tuslah-debug-keystore-v1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Монгол хоолойн загвар (кэш)
+        id: voice-cache
+        uses: actions/cache@v4
+        with:
+          path: voice
+          key: mn-voice-v1-${{ hashFiles('tools/export_mn_voice.py') }}
+
+      - name: Монгол хоолойг ONNX болгох (facebook/mms-tts-mon)
+        if: steps.voice-cache.outputs.cache-hit != 'true'
+        run: |
+          pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet "transformers==4.46.3" "optimum[exporters]==1.23.3" onnx onnxruntime
+          python tools/export_mn_voice.py voice
+
+      - name: Монгол хоолойг турших
+        run: |
+          pip install --quiet onnxruntime numpy
+          mkdir -p out
+          python tools/test_mn_voice.py voice out/sample-mn.wav
+
+      - name: Туршилтын дууг хадгалах
+        uses: actions/upload-artifact@v4
+        with:
+          name: sample-mn-voice
+          path: out/sample-mn.wav
+
       - name: Гарын үсгийн түлхүүр (Secrets-д байвал)
         env:
           KS: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -59,7 +97,10 @@ jobs:
           make_latest: true
           body: |
             QR кодыг утасны камераар уншуулж `tuslah.apk`-г татаж суулгана.
+            `mn-voice.*` — монгол хоолой (апп өөрөө татна; Meta MMS, CC-BY-NC 4.0).
             Шууд холбоос: https://github.com/${{ github.repository }}/releases/latest/download/tuslah.apk
           files: |
             out/tuslah.apk
             out/qr.png
+            voice/mn-voice.onnx
+            voice/mn-voice.json
