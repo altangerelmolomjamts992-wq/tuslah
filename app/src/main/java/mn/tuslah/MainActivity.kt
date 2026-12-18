@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     private lateinit var checks: TextView
     private lateinit var logView: TextView
     private lateinit var startBtn: Button
+    private lateinit var voiceBtn: Button
+    private var voiceProgress = -1
     private val logLines = ArrayDeque<String>()
 
     private val perms = buildList {
@@ -60,7 +62,8 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         button("3. Миний дуу хоолойг бүртгэх") { startActivity(Intent(this, EnrollActivity::class.java)) }
-        button("4. Батарейн хязгаарлалтаас чөлөөлөх") {
+        voiceBtn = button("4. Монгол хоолой татах (~140 MB, Wi-Fi-аар)") { downloadVoice() }
+        button("5. Батарейн хязгаарлалтаас чөлөөлөх") {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         }
 
@@ -102,7 +105,8 @@ class MainActivity : Activity() {
                 • Туслах, сэрүүлэг 7 цаг 30
                 • Туслах, гэрэл асаа / гэрэл унтраа
                 • Туслах, дуу чангал / дуу багасга
-                • Туслах, хэдэн цаг болж байна
+                • Туслах, хэдэн цаг болж байна / өнөөдөр хэдэн бэ
+                • Туслах, сайн байна уу / баярлалаа / чи юу хийж чадах вэ
                 • Туслах, утсаа ав / утсаа тасла
                 • Туслах, буцах / гэр / доош гүйлгэ
                 • Туслах, "Like" дар   (дэлгэц дээрх товчийг нэрээр нь дарна)
@@ -123,6 +127,21 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         if (intent?.action == Intent.ACTION_ASSIST) startListening(true)
+    }
+
+    private fun downloadVoice() {
+        if (MongolVoice.isDownloaded(this) || MongolVoice.downloading) return
+        voiceProgress = 0; refresh()
+        Thread {
+            val ok = MongolVoice.download(this) { p -> runOnUiThread { voiceProgress = p; refresh() } }
+            runOnUiThread {
+                voiceProgress = -1; refresh()
+                android.widget.Toast.makeText(this,
+                    if (ok) "Монгол хоолой бэлэн боллоо. Сонсохыг дахин эхлүүлнэ үү." else "Татаж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.",
+                    android.widget.Toast.LENGTH_LONG).show()
+                if (ok && VoiceService.running) { stopService(Intent(this, VoiceService::class.java)); startListening(false) }
+            }
+        }.start()
     }
 
     private fun startListening(once: Boolean) {
@@ -156,10 +175,13 @@ class MainActivity : Activity() {
             ${mark(AutomationService.isEnabled(this))} Хүртээмжийн эрх (Messenger, YouTube, товч дарах)
             ${mark(VoicePrint.isEnrolled(this))} Эзний дуу хоолой бүртгэсэн
             ${mark(battOk)} Батарейн хязгаарлалтгүй (арын дэвсгэрт унтрахгүй)
+            ${mark(MongolVoice.isDownloaded(this))} Монгол хоолой${if (voiceProgress >= 0) " — татаж байна $voiceProgress%" else ""}
             ${if (VoiceService.running) "🟢 Сонсож байна" else "⚪ Унтраатай"}
         """.trimIndent()
         startBtn.text = if (VoiceService.running) "⏹ Зогсоох" else "▶ Сонсож эхлэх"
         startBtn.visibility = View.VISIBLE
+        voiceBtn.visibility = if (MongolVoice.isDownloaded(this)) View.GONE else View.VISIBLE
+        voiceBtn.isEnabled = voiceProgress < 0
         checks.gravity = Gravity.START
     }
 }

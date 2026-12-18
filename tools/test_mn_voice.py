@@ -15,6 +15,8 @@ vocab = meta["vocab"]
 
 
 def ids(text):
+    for a, b in meta.get("char_map", {}).items():
+        text = text.replace(a, b)
     s = "".join(c if c in vocab else c.lower() for c in text)
     s = "".join(c for c in s if c in vocab).strip()
     x = [vocab[c] for c in s]
@@ -29,7 +31,7 @@ sess = ort.InferenceSession(f"{d}/mn-voice.onnx", providers=["CPUExecutionProvid
 print("inputs:", [(i.name, i.type, i.shape) for i in sess.get_inputs()])
 print("outputs:", [(o.name, o.shape) for o in sess.get_outputs()])
 
-text = "Сайн байна уу! Би таны туслах байна. Одоо оройн таван цаг гучин минут болж байна. Мишээ рүү залгаж байна."
+text = "Сайн байна уу! Өглөөний мэнд, өдөр сайхан өнгөрүүлээрэй. Би таны туслах байна. Одоо оройн таван цаг гучин минут болж байна. Мишээ рүү залгаж байна."
 x = ids(text)
 t0 = time.time()
 wf = sess.run(["waveform"], {"input_ids": x, "attention_mask": np.ones_like(x)})[0][0]

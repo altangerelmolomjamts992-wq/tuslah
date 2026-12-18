@@ -27,7 +27,14 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
 
     /** Баталгаажуулалт хүлээж буй үйлдэл */
     private var pending: (() -> Unit)? = null
-    val awaitingConfirmation get() = pending != null
+    /** Асуулт асуугаад хариуг хүлээж буй үед (жишээ: "Хэн рүү залгах вэ?") */
+    private var pendingSlot: ((String) -> Unit)? = null
+    val awaitingConfirmation get() = pending != null || pendingSlot != null
+
+    private fun ask(question: String, onAnswer: (String) -> Unit) {
+        pendingSlot = onAnswer
+        speaker.say(question)
+    }
 
     /** Сонсохоо зогсоох хүсэлт ирэхэд */
     var onStopRequested: (() -> Unit)? = null
@@ -46,17 +53,36 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
             when {
                 words.any { w -> no.any { w.startsWith(it) } } -> speaker.say("За, цуцаллаа")
                 words.any { w -> yes.any { w.startsWith(it) } } -> action()
-                else -> speaker.say("Ойлгосонгүй, цуцаллаа")
+                else -> speaker.say("Тийм эсвэл үгүй гэж хэлээгүй тул цуцаллаа")
             }
+            return
+        }
+        pendingSlot?.let { slot ->
+            pendingSlot = null
+            if (words.size <= 2 && words.any { w -> no.any { w.startsWith(it) } }) speaker.say("За, болилоо")
+            else slot(t)
             return
         }
 
         fun has(vararg k: String) = k.any { t.contains(it) }
+        // Энгийн ярианы хариуг зөвхөн үйлдлийн түлхүүр үг байхгүй үед өгнө
+        val chat = !has("мессеж", "мэссэж", "бич", "залга", "мессенжер", "messenger", "явуул", "илгээ", "смс", "sms")
 
         when {
             has("сонсохоо боль", "унтраарай туслах", "туслах унт", "stop listening") -> {
-                speaker.say("За, сонсохоо зогсоолоо"); onStopRequested?.invoke()
+                speaker.say("За, би одоо амарлаа. Дахиад хэрэгтэй бол намайг асаагаарай") { onStopRequested?.invoke() }
             }
+            // ---- Энгийн яриа ----
+            chat && words.size <= 4 && has("сайн байна уу", "сайн уу", "мэнд", "hello", "hi ") ->
+                speaker.say(listOf("Сайн, сайн байна уу! Танд юугаар туслах вэ?", "Сайн байна уу! Би сонсож байна, юу хийх вэ?").random())
+            chat && has("сонин юу байна", "юу байна", "яаж байна", "сайн байна уу чи") ->
+                speaker.say("Сайн байна, баярлалаа. Таны тушаалыг хүлээж байна. Та сайн байна уу?")
+            chat && has("баярлалаа", "гайгүй", "thanks", "thank you") && words.size <= 4 ->
+                speaker.say(listOf("Зүгээр ээ, үргэлж туслахад бэлэн.", "Зүгээр, зүгээр. Өөр юу хийх вэ?").random())
+            has("чи хэн", "та хэн", "нэр чинь", "чиний нэр") ->
+                speaker.say("Би таны Туслах. Залгах, мессеж бичих, Мессенжер, Ютүб, апп нээх зэргийг таны дуугаар хийж өгнө.")
+            has("юу хийж чадах", "юу чаддаг", "тусламж", "help") ->
+                speaker.say("Би залгаж, мессеж бичиж, Мессенжерээр захидал илгээж, Ютүбээс дуу тавьж, апп нээж, цаг, огноо хэлж чадна. Жишээ нь: Болд руу залга гэж хэлээрэй.")
             // ---- Ирсэн дуудлага ----
             has("утсаа ав", "утас ав", "дуудлага ав", "хариул", "answer") -> answerCall()
             has("утсаа тасла", "тасла", "дуудлага дуусга", "салга", "hang up") -> endCall()
@@ -81,13 +107,12 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
 
             // ---- Цаг, сэрүүлэг, батарей ----
             has("сэрүүлэг", "alarm") -> alarm(t)
-            has("хэдэн цаг", "цаг хэд", "what time") -> {
-                val c = Calendar.getInstance()
-                speaker.say("Одоо ${c.get(Calendar.HOUR_OF_DAY)} цаг ${c.get(Calendar.MINUTE)} минут")
-            }
+            has("хэдэн цаг", "цаг хэд", "what time", "цаг хэлээч", "цаг болж") -> speaker.say(MnSpeech.timeNow())
+            has("хэдэн сар", "хэдний өдөр", "хэдэн өдөр", "огноо", "ямар гараг", "хэдэн гараг", "өнөөдөр хэд") ->
+                speaker.say(MnSpeech.dateToday())
             has("цэнэг", "батарей", "battery") -> {
                 val bm = ctx.getSystemService(BatteryManager::class.java)
-                speaker.say("Цэнэг ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} хувьтай байна")
+                speaker.say("Утасны цэнэг ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} хувьтай байна.")
             }
 
             // ---- Гэрэл ----
@@ -126,7 +151,10 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
                 launch(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q))
             }
 
-            else -> speaker.say("Ойлгосонгүй: $raw")
+            else -> speaker.say(listOf(
+                "Уучлаарай, сайн ойлгосонгүй. Дахиад нэг хэлээч.",
+                "Уучлаарай, үүнийг хийж сураагүй байна. Өөрөөр хэлж үзээч."
+            ).random())
         }
     }
 
@@ -135,14 +163,16 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
     @SuppressLint("MissingPermission")
     private fun call(t: String) {
         val name = strip(t, "залгаарай", "залгаад", "залга", "дуудлага", "хий", "call", "руу", "рүү", "луу", "лүү", "утсаар", "ярих", "өгөөч", "өг")
-        if (name.isBlank()) { speaker.say("Хэн рүү залгах вэ?"); return }
+        if (name.isBlank()) { ask("Хэн рүү залгах вэ?") { call("$it руу залга") }; return }
         val digits = name.replace(Regex("[^0-9+]"), "")
         val (who, number) = if (digits.length >= 4) digits to digits else {
-            val c = Contacts.find(ctx, name)?.first ?: run { speaker.say("$name нэртэй хүн олдсонгүй"); return }
+            val c = Contacts.find(ctx, name)?.first ?: run {
+                ask("$name гэдэг хүн утсанд олдсонгүй. Өөр нэрээр хэлж үзэх үү?") { call("$it руу залга") }; return
+            }
             c.name to c.number
         }
         if (!granted(Manifest.permission.CALL_PHONE)) { speaker.say("Залгах зөвшөөрөл өгөөгүй байна"); return }
-        speaker.say("$who руу залгаж байна") {
+        speaker.say("За, $who руу залгаж байна.") {
             launch(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number))))
         }
     }
@@ -166,30 +196,30 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
     }
 
     private fun sms(t: String) {
-        val (name, body) = parseMessage(t) ?: run { speaker.say("Хэнд, юу гэж бичих вэ?"); return }
-        if (body.isBlank()) { speaker.say("Мессежийн агуулгыг хэлнэ үү. Жишээ: Болдод сайн уу гэж мессеж бич"); return }
-        val c = Contacts.find(ctx, name)?.first ?: run { speaker.say("$name нэртэй хүн олдсонгүй"); return }
+        val (name, body) = parseMessage(t) ?: run { ask("Хэнд мессеж бичих вэ?") { sms("$it руу мессеж бич") }; return }
+        if (body.isBlank()) { ask("$name руу юу гэж бичих вэ?") { sms("$name руу мессеж бич $it") }; return }
+        val c = Contacts.find(ctx, name)?.first ?: run { speaker.say("$name гэдэг хүн утсанд олдсонгүй."); return }
         if (!granted(Manifest.permission.SEND_SMS)) { speaker.say("SMS илгээх зөвшөөрөл өгөөгүй байна"); return }
         pending = {
             try {
                 val sm = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
                 sm.sendMultipartTextMessage(c.number, null, sm.divideMessage(body), null, null)
-                speaker.say("${c.name} руу илгээлээ")
-            } catch (e: Exception) { speaker.say("Илгээж чадсангүй") }
+                speaker.say("Илгээлээ. ${c.name} руу мессеж явууллаа.")
+            } catch (e: Exception) { speaker.say("Уучлаарай, мессеж илгээж чадсангүй.") }
         }
-        speaker.say("${c.name} руу \"$body\" гэж илгээх үү? Тийм эсвэл үгүй гэж хэлнэ үү")
+        speaker.say("${c.name} руу: $body. Гэж илгээх үү? Тийм эсвэл үгүй гэж хэлээрэй.")
     }
 
     private fun messenger(t: String) {
-        val (name, body) = parseMessage(t) ?: run { speaker.say("Messenger-ээр хэнд, юу гэж бичих вэ?"); return }
-        if (body.isBlank()) { speaker.say("Мессежийн агуулгыг хэлнэ үү"); return }
+        val (name, body) = parseMessage(t) ?: run { ask("Мессенжерээр хэнд бичих вэ?") { messenger("мессенжерээр $it руу") }; return }
+        if (body.isBlank()) { ask("$name руу юу гэж бичих вэ?") { messenger("мессенжерээр $name руу $it") }; return }
         if (AutomationService.instance == null) { needAccessibility(); return }
         pending = {
-            speaker.say("Messenger нээж байна")
-            AutomationService.instance?.messengerSend(name, body) { ok, msg -> speaker.say(msg) }
+            AutomationService.instance?.messengerSend(name, body,
+                progress = { step -> speaker.say(step) }) { _, msg -> speaker.say(msg) }
                 ?: needAccessibility()
         }
-        speaker.say("Messenger-ээр $name руу \"$body\" гэж илгээх үү?")
+        speaker.say("Мессенжерээр $name руу: $body. Гэж илгээх үү?")
     }
 
     private fun youtube(t: String) {
@@ -201,10 +231,13 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
             if (yt) launch(ctx.packageManager.getLaunchIntentForPackage(AutomationService.YOUTUBE)!!) else launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://youtube.com")))
             return
         }
-        speaker.say("YouTube дээр $q хайж байна")
+        speaker.say("За, Ютүбээс $q хайж байна.")
         if (yt) {
             launch(Intent(Intent.ACTION_SEARCH).setPackage(AutomationService.YOUTUBE).putExtra(SearchManager.QUERY, q))
-            AutomationService.instance?.youtubePlayFirst { ok -> if (!ok) speaker.say("Видеог автоматаар эхлүүлж чадсангүй, жагсаалтаас сонгоно уу") }
+            AutomationService.instance?.youtubePlayFirst { ok ->
+                if (ok) speaker.say("Тоглуулж байна. Сайхан сонсоорой!")
+                else speaker.say("Видеог өөрөө эхлүүлж чадсангүй, жагсаалтаас сонгоорой.")
+            }
         } else {
             launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))))
         }
@@ -212,7 +245,7 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
 
     private fun openApp(t: String) {
         val name = strip(t, "нээгээрэй", "нээгээд", "нээ", "open", "асаагаарай", "асаа", "ороорой", "апп", "аппыг", "програм", "програмыг", "өгөөч", "өг")
-        if (name.isBlank()) { speaker.say("Ямар апп нээх вэ?"); return }
+        if (name.isBlank()) { ask("Ямар апп нээх вэ?") { openApp("$it нээ") }; return }
         val pm = ctx.packageManager
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val target = Text.latin(name)
@@ -221,20 +254,20 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
             maxOf(Text.similarity(target, l), if (l.contains(target) || target.contains(l)) 0.8f else 0f)
         }
         val score = best?.let { val l = Text.latin(it.loadLabel(pm).toString()); maxOf(Text.similarity(target, l), if (l.contains(target) || target.contains(l)) 0.8f else 0f) } ?: 0f
-        if (best == null || score < 0.55f) { speaker.say("$name апп олдсонгүй"); return }
-        speaker.say("${best.loadLabel(pm)} нээж байна")
+        if (best == null || score < 0.55f) { speaker.say("$name гэдэг апп утсанд олдсонгүй."); return }
+        speaker.say("${best.loadLabel(pm)} нээж байна.")
         launch(pm.getLaunchIntentForPackage(best.activityInfo.packageName) ?: return)
     }
 
     private fun alarm(t: String) {
         val nums = Regex("\\d+").findAll(t).map { it.value.toInt() }.toList()
-        if (nums.isEmpty()) { speaker.say("Хэдэн цагт сэрүүлэг тавих вэ? Жишээ: сэрүүлэг 7 цаг 30"); return }
+        if (nums.isEmpty()) { ask("Хэдэн цагт сэрүүлэг тавих вэ?") { alarm("сэрүүлэг $it") }; return }
         var h = nums[0]; val m = nums.getOrElse(1) { 0 }
         if (has(t, "орой", "үдээс хойш", "pm") && h < 12) h += 12
         launch(Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-        speaker.say("$h цаг $m минутад сэрүүлэг тавилаа")
+        speaker.say("За, " + MnSpeech.number(h.toLong(), true) + " цаг" + (if (m > 0) " " + MnSpeech.number(m.toLong(), true) + " минут" else "") + "т сэрүүлэг тавилаа.")
     }
 
     private fun torch(on: Boolean) {
@@ -242,15 +275,15 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
             val cm = ctx.getSystemService(CameraManager::class.java)
             val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
             cm.setTorchMode(id, on)
-            speaker.say(if (on) "Гэрэл асаалаа" else "Гэрэл унтраалаа")
+            speaker.say(if (on) "Гэрлийг асаалаа." else "Гэрлийг унтраалаа.")
         } catch (e: Exception) { speaker.say("Гэрэл удирдаж чадсангүй") }
     }
 
     private fun volume(up: Boolean?) {
         val am = ctx.getSystemService(AudioManager::class.java)
         when (up) {
-            true -> repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) }
-            false -> repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }
+            true -> { repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) }; speaker.say("Дууг чангаллаа.") }
+            false -> { repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }; speaker.say("Дууг багасгалаа.") }
             null -> am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
         }
     }
@@ -292,7 +325,7 @@ class CommandRouter(private val ctx: Context, private val speaker: Speaker) {
     }
 
     private fun needAccessibility() =
-        speaker.say("Энэ үйлдэлд Хүртээмжийн (Accessibility) эрх хэрэгтэй. Туслах аппыг нээж эрхийг асаана уу")
+        speaker.say("Энэ үйлдэлд хүртээмжийн эрх хэрэгтэй. Туслах аппыг нээж эрхийг асаагаарай.")
 
     /**
      * Activity нээх. Android 10+ нь арын үйлчилгээнээс апп нээхийг хязгаарладаг тул

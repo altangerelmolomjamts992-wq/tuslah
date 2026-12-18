@@ -13,7 +13,11 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Монгол хоолойн загварыг татах GitHub repo
+        buildConfigField("String", "REPO", "\"" + (System.getenv("GITHUB_REPOSITORY") ?: "altangerelmolomjamts992-wq/tuslah") + "\"")
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+    buildFeatures { buildConfig = true }
 
     // Нэг ижил түлхүүрээр гарын үсэг зурвал шинэ хувилбар хуучнаа дарж суулгана.
     // GitHub Secrets дээр SIGNING_KEYSTORE_BASE64 ... тохируулаагүй бол debug түлхүүр ашиглана.
@@ -41,4 +45,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    // Монгол хоолойг утсан дээр ажиллуулах (ONNX Runtime)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 }

@@ -8,6 +8,8 @@
 Загварын лиценз: CC-BY-NC 4.0 (арилжааны бус, хувийн хэрэглээнд).
 """
 import json
+import torch
+print("torch", torch.__version__)
 import shutil
 import sys
 import tempfile
@@ -24,6 +26,7 @@ tok = AutoTokenizer.from_pretrained(MODEL)
 cfg = VitsConfig.from_pretrained(MODEL)
 assert not getattr(tok, "is_uroman", False), "Монгол загвар латинчлал шаардахгүй байх ёстой"
 assert not getattr(tok, "phonemize", False)
+assert "ѳ" in tok.get_vocab() or "ө" in tok.get_vocab()
 
 vocab = tok.get_vocab()
 meta = {
@@ -32,6 +35,7 @@ meta = {
     "sample_rate": cfg.sampling_rate,
     "add_blank": bool(tok.add_blank),
     "normalize": bool(tok.normalize),
+    "char_map": {"ө": "ѳ", "Ө": "ѳ"} if "ө" not in vocab and "ѳ" in vocab else {},
     "vocab": vocab,
 }
 (out / "mn-voice.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
@@ -39,8 +43,14 @@ print("vocab:", "".join(sorted(k for k in vocab if len(k) == 1)))
 print("multi-char tokens:", [k for k in vocab if len(k) != 1])
 
 
+def premap(text: str) -> str:
+    """Загварын толь "ө"-гийн оронд "ѳ" (фита) ашигладаг тул солино."""
+    return text.replace("ө", "ѳ").replace("Ө", "ѳ")
+
+
 def kotlin_like(text: str) -> list[int]:
     """Апп доторх (MongolVoice.kt) токенжуулагчтай яг ижил алгоритм."""
+    text = premap(text)
     s = "".join(c if c in vocab else c.lower() for c in text) if meta["normalize"] else text
     s = "".join(c for c in s if c in vocab).strip()
     ids = [vocab[c] for c in s]
@@ -53,7 +63,7 @@ def kotlin_like(text: str) -> list[int]:
 
 for t in ["Сайн байна уу? Одоо оройн таван цаг гучин минут болж байна.",
           "Мишээ рүү залгаж байна", "Өнөөдөр Баасан гараг, Ютүбээс дуу тавьж байна!"]:
-    ref = tok(t)["input_ids"]
+    ref = tok(premap(t))["input_ids"]
     mine = kotlin_like(t)
     assert ref == mine, f"Токенжуулалт зөрлөө: {t}\n{ref}\n{mine}"
 print("tokenizer check OK")

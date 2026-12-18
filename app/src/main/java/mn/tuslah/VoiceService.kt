@@ -73,8 +73,8 @@ class VoiceService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, n)
         if (intent?.action == ACTION_LISTEN_ONCE) {
-            armedUntil = System.currentTimeMillis() + 8000
-            speaker.beep()
+            if (thread != null) speaker.say("Юу хийх вэ?") { armedUntil = System.currentTimeMillis() + 8000 }
+            else armedUntil = System.currentTimeMillis() + 15000
         }
         if (thread == null) {
             running = true
@@ -101,6 +101,7 @@ class VoiceService : Service() {
 
     private fun loop() {
         post("👂 Сонсож байна… \"Туслах, …\" гэж эхлүүлнэ үү")
+        speaker.say(if (requireWake) "Сайн байна уу! Би сонсож байна. Туслах гэж дуудаад хэлээрэй." else "Сайн байна уу! Би сонсож байна.")
         while (running) {
             try {
                 // Өөрийнхөө ярианы дууг сонсохгүйн тулд TTS дуустал хүлээнэ
@@ -151,9 +152,10 @@ class VoiceService : Service() {
             armed -> results
             else -> return     // "Туслах" гэж хэлээгүй энгийн яриа — үл тооно
         }
-        if (command[0].isBlank()) {          // Зөвхөн "Туслах" гэсэн → дараагийн өгүүлбэрийг сонсоно
-            armedUntil = System.currentTimeMillis() + 8000
-            speaker.beep()
+        if (command[0].isBlank()) {          // Зөвхөн "Туслах" гэсэн → асуугаад дараагийн өгүүлбэрийг сонсоно
+            speaker.say(listOf("Юу хийх вэ?", "Би сонсож байна.", "Тийм ээ, хэлээрэй.").random()) {
+                armedUntil = System.currentTimeMillis() + 8000
+            }
             return
         }
         armedUntil = 0

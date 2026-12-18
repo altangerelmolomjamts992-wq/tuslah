@@ -95,13 +95,14 @@ class AutomationService : AccessibilityService() {
     // ---------------- Messenger ----------------
 
     /** Messenger нээгээд [name]-д [body] мессеж илгээнэ. cb(амжилттай эсэх, тайлбар) */
-    fun messengerSend(name: String, body: String, cb: (Boolean, String) -> Unit) = worker.execute {
+    fun messengerSend(name: String, body: String, progress: (String) -> Unit = {}, cb: (Boolean, String) -> Unit) = worker.execute {
         try {
             val launch = packageManager.getLaunchIntentForPackage(MESSENGER)
                 ?: return@execute cb(false, "Messenger апп суугаагүй байна")
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            progress("Мессенжер нээж байна.")
             startActivity(launch)
-            if (waitFor(8000) { currentPackage() == MESSENGER } == null) return@execute cb(false, "Messenger нээгдсэнгүй")
+            if (waitFor(8000) { currentPackage() == MESSENGER } == null) return@execute cb(false, "Мессенжер нээгдсэнгүй.")
             Thread.sleep(1500)
 
             // 1. Хайлтын талбар
@@ -113,6 +114,7 @@ class AutomationService : AccessibilityService() {
                 ?: return@execute cb(false, "Хайлтын талбар олдсонгүй")
             // "Болдод" → "Болд" гэх мэт; хамгийн богино хувилбараар хайвал Messenger угтвараар олно
             val variants = Text.nameVariants(name).filter { it.length >= 3 }.ifEmpty { listOf(name) }
+            progress("$name-г хайж байна.")
             setText(field, variants.minByOrNull { it.length }!!)
             Thread.sleep(2500)
 
@@ -138,6 +140,7 @@ class AutomationService : AccessibilityService() {
                 findFirst(r) { n -> n.isEditable && labelMatches(n, "message", "мессеж", "aa", "зурвас") }
                     ?: findFirst(r) { it.isEditable }
             } ?: return@execute cb(false, "Мессеж бичих талбар олдсонгүй")
+            progress("Мессеж бичиж байна.")
             click(composer)
             Thread.sleep(400)
             setText(composer, body)
@@ -147,7 +150,7 @@ class AutomationService : AccessibilityService() {
             val send = waitFor(4000) { r -> findFirst(r) { n -> labelMatches(n, "send", "илгээх", "илгээ") } }
                 ?: return@execute cb(false, "Илгээх товч олдсонгүй — текст бичигдсэн, та өөрөө илгээнэ үү")
             click(send)
-            cb(true, "Messenger-ээр илгээлээ")
+            cb(true, "Илгээлээ. $name руу мессенжерээр мессеж явууллаа.")
         } catch (e: Exception) {
             cb(false, "Алдаа: ${e.message}")
         }

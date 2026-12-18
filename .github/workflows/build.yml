@@ -36,13 +36,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: voice
-          key: mn-voice-v1-${{ hashFiles('tools/export_mn_voice.py') }}
+          key: mn-voice-v2-${{ hashFiles('tools/export_mn_voice.py') }}
 
       - name: Монгол хоолойг ONNX болгох (facebook/mms-tts-mon)
         if: steps.voice-cache.outputs.cache-hit != 'true'
         run: |
-          pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install --quiet "transformers==4.46.3" "optimum[exporters]==1.23.3" onnx onnxruntime
+          pip install --quiet --extra-index-url https://download.pytorch.org/whl/cpu \
+            "torch==2.5.1+cpu" "transformers==4.46.3" "optimum[exporters]==1.23.3" "numpy<2" onnx onnxruntime
+          pip list 2>/dev/null | grep -i -E "^(torch|transformers|optimum|onnx|numpy) "
           python tools/export_mn_voice.py voice
 
       - name: Монгол хоолойг турших
