@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Туслах</string>
+    <string name="accessibility_label">Туслах — дуут удирдлага</string>
+    <string name="accessibility_desc">Туслах апп таны дуут командаар Messenger, YouTube болон бусад апп дээр товч дарж, текст бичих эрх. Энэ эрхгүйгээр апп доторх үйлдлүүд ажиллахгүй.</string>
+</resources>
